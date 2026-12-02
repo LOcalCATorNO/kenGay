@@ -1,6 +1,6 @@
 // Bootstrap: create the game, the HUD and the tools, then expose the debug hooks (window.TS).
-import { createGame } from './game.js';
-import { createUI } from './ui.js';
+import { createGame } from './game.js?v=ken2';
+import { createUI } from './ui.js?v=ken2';
 import { loadTools } from './tools/index.js';
 
 const loading = document.getElementById('loading');
