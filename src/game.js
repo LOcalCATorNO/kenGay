@@ -2,12 +2,12 @@
 // reactions, tool dispatch, reset. Everything the tools may touch hangs off `game`.
 import * as THREE from 'three';
 import RAPIER from '@dimforge/rapier3d-compat';
-import { createWumpus } from './wumpus.js?v=ken2';
+import { createWumpus } from './wumpus.js?v=ken3';
 import { createEvents } from './events.js';
 import { createAudio } from './audio.js';
 import { createPhysics, initRapier, FIXED_DT } from './physics.js';
 import { createRoom } from './room.js';
-import { createRagdoll } from './ragdoll.js';
+import { createRagdoll } from './ragdoll.js?v=ken3';
 
 const store = {
   get(key, dflt) {
