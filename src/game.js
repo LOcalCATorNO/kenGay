@@ -2,7 +2,7 @@
 // reactions, tool dispatch, reset. Everything the tools may touch hangs off `game`.
 import * as THREE from 'three';
 import RAPIER from '@dimforge/rapier3d-compat';
-import { createWumpus } from './wumpus.js';
+import { createWumpus } from './wumpus.js?v=ken2';
 import { createEvents } from './events.js';
 import { createAudio } from './audio.js';
 import { createPhysics, initRapier, FIXED_DT } from './physics.js';
