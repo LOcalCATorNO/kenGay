@@ -12,7 +12,7 @@ import { mergeVertices, mergeGeometries } from 'three/examples/jsm/utils/BufferG
 // ---------------------------------------------------------------------------------------------
 export const WUMPUS = {
   colors: {
-    body: 0x9ba4f4,
+    body: 0x98603f,
     snout: 0xc3c9fb,
     earInner: 0xcdd2fc,
     leafBase: 0x7ccb1e,
@@ -180,6 +180,25 @@ function leafGeometry(o, colBase, colTip) {
 // ---------------------------------------------------------------------------------------------
 // Face decal: drawn on a canvas in head-space units (x right, y up, origin at the head center).
 // ---------------------------------------------------------------------------------------------
+function drawKenFace(ctx, CW, CH, expr, blink) {
+  const k = CW / WUMPUS.face.w;
+  const X = x => CW/2+x*k, Y = y => CH/2-y*k;
+  ctx.clearRect(0,0,CW,CH);
+  ctx.lineCap='round'; ctx.lineJoin='round';
+  const oval=(x,y,rx,ry,c)=>{ctx.beginPath();ctx.ellipse(X(x),Y(y),rx*k,ry*k,0,0,Math.PI*2);ctx.fillStyle=c;ctx.fill();};
+  const curve=(a,b,c,w,color)=>{ctx.beginPath();ctx.moveTo(X(a[0]),Y(a[1]));ctx.quadraticCurveTo(X(b[0]),Y(b[1]),X(c[0]),Y(c[1]));ctx.lineWidth=w*k;ctx.strokeStyle=color;ctx.stroke();};
+  for(const sign of [-1,1]){
+    const x=sign*0.19;
+    curve([x-0.085,0.125],[x,0.19],[x+0.085,0.125],0.027,'#29201d');
+    if(blink){curve([x-0.065,0.055],[x,0.015],[x+0.065,0.055],0.015,'#38241d');}
+    else {oval(x,0.055,0.072,0.046,'#fff7ec');oval(x+0.008,0.055,0.034,0.037,'#33261f');oval(x+0.016,0.068,0.009,0.009,'#ffffff');}
+  }
+  curve([0.018,0.038],[-0.012,-0.035],[-0.043,-0.093],0.014,'#70452e');
+  curve([-0.043,-0.093],[0,-0.105],[0.043,-0.096],0.014,'#70452e');
+  const worried=/sad|scared|cry|pain|teary/i.test(expr);
+  curve([-0.13,-0.20],[0,worried?-0.14:-0.25],[0.13,-0.20],0.018,'#603a2a');
+}
+
 function drawFace(ctx, CW, CH, expr, blink) {
   const F = WUMPUS.face;
   const E = WUMPUS.eye;
@@ -779,6 +798,12 @@ export function createWumpus(options = {}) {
     fleshDark: toon(C.colors.fleshDark),
     fleshInner: toon(C.colors.fleshInner),
   };
+  const hoodie = toon(0xd95352);
+  const pants = toon(0x303443);
+  const shoes = toon(0x22252d);
+  const hair = toon(0x202126);
+  const headset = toon(0x393e4b);
+  const cord = toon(0xffc7aa);
   const inkMat = new THREE.MeshBasicMaterial({ color: C.colors.ink, side: THREE.BackSide });
   const inkFlat = new THREE.MeshBasicMaterial({ color: C.colors.ink });
   const glintMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
@@ -926,7 +951,7 @@ export function createWumpus(options = {}) {
     // Lower half of the belly is the pelvis mesh (visible, so the waist can be severed).
     const g = pearGeometry(pear, C.torso.profile[0][0], WY + WAIST_TAIL, C.torso.depthScale);
     g.translate(0, C.torso.y, 0); // torso frame -> pelvis frame
-    part('pelvis', g, base.body, pelvis, {
+    part('pelvis', g, pants, pelvis, {
       seg: 'pelvis',
       hullMode: 'normals',
       // the ink hull fades out over the overlap so no ring pokes out of the neighbouring mesh
@@ -940,18 +965,18 @@ export function createWumpus(options = {}) {
     const leg = joint('leg' + S, hip);
     const lg = new THREE.CapsuleGeometry(C.leg.radius, C.leg.length, 8, 20);
     lg.translate(0, -C.leg.length / 2, 0);
-    part('leg' + S, lg, base.body, leg, { seg: 'leg' + S });
+    part('leg' + S, lg, pants, leg, { seg: 'leg' + S });
     const foot = joint('foot' + S, leg, 0, legAnkleY, 0);
     const F = C.foot;
     const fg = new RoundedBoxGeometry(F.w, F.h, F.d, 5, F.r);
-    part('foot' + S, fg, base.body, foot, { y: F.y, z: F.z, seg: 'leg' + S });
+    part('foot' + S, fg, shoes, foot, { y: F.y, z: F.z, seg: 'leg' + S });
   }
 
   // -------------------------------------------------------------------------------- torso
   const torso = joint('torso', pelvis, 0, C.torso.y, 0);
   {
     const g = pearGeometry(pear, WY - WAIST_TAIL, C.torso.neckY, C.torso.depthScale);
-    part('torso', g, base.body, torso, {
+    part('torso', g, hoodie, torso, {
       seg: 'torso',
       hullMode: 'normals',
       hullScale: (y) => Math.min(1, Math.max(0, (y - (WY - WAIST_TAIL)) / WAIST_TAIL)),
@@ -966,12 +991,12 @@ export function createWumpus(options = {}) {
     const arm = joint('arm' + S, shoulder);
     const ug = new THREE.CapsuleGeometry(A.radius, A.upper, 8, 18);
     ug.translate(0, -A.upper / 2, 0);
-    const upperMesh = part('arm' + S, ug, base.body, arm, { seg: 'arm' + S });
+    const upperMesh = part('arm' + S, ug, hoodie, arm, { seg: 'arm' + S });
     stretchCapsule('arm' + S, upperMesh, A.upper);
     const elbow = joint('elbow' + S, arm, 0, -A.upper, 0);
     const fg = new THREE.CapsuleGeometry(A.radius * 0.97, A.fore, 8, 18);
     fg.translate(0, -A.fore / 2, 0);
-    const foreMesh = part('forearm' + S, fg, base.body, elbow, { seg: 'fore' + S });
+    const foreMesh = part('forearm' + S, fg, hoodie, elbow, { seg: 'fore' + S });
     stretchCapsule('forearm' + S, foreMesh, A.fore);
     const hand = joint('hand' + S, elbow, 0, -A.fore, 0);
     const H = C.hand;
@@ -1020,7 +1045,8 @@ export function createWumpus(options = {}) {
   const H = C.head;
   const head = joint('head', neck, 0, 0, 0);
   const headCenter = H.h / 2;
-  const headGeo = new RoundedBoxGeometry(H.w, H.h, H.d, H.segments, H.radius);
+  const headGeo = new THREE.SphereGeometry(1, 48, 32);
+  headGeo.scale(H.w * 0.39, H.h * 0.5, H.d * 0.43);
   {
     // taper: wider at the top (taper < 0) or at the bottom (taper > 0)
     const p = headGeo.getAttribute('position');
@@ -1055,8 +1081,10 @@ export function createWumpus(options = {}) {
     ear.position.set(sx * E.x, headCenter + E.y, E.z);
     ear.rotation.set(0, -sx * E.yaw, -sx * E.roll, 'YXZ');
     head.add(ear);
-    const g = earGeometry(E, C.earHollow, C.colors.body, C.colors.earHollow, 0x9aa3f0, 0x565fbf);
-    const mesh = part('ear' + S, g, base.ear, ear, { seg: 'head' });
+    ear.position.set(sx * H.w * 0.38, headCenter + 0.015, 0);
+    ear.rotation.set(0, 0, 0);
+    const g = new RoundedBoxGeometry(0.20, 0.39, 0.30, 5, 0.085);
+    const mesh = part('ear' + S, g, headset, ear, { seg: 'head' });
     if (sx < 0) mesh.scale.x = -1; // R ear is the mirror image (cup faces -x)
     parts['earInner' + S] = mesh; // compatibility alias: the inner cup is part of the ear now
   }
@@ -1091,6 +1119,17 @@ export function createWumpus(options = {}) {
 
   // Expression decal: a plane that follows the head's front surface (found by raycasting), so it hugs the
   // curved head with a tiny constant offset (no z-fighting).
+  // Ken: close-cropped hair and a continuous over-ear headphone band.
+  const capGeo = new THREE.SphereGeometry(1, 48, 24, 0, Math.PI * 2, 0, Math.PI * 0.49);
+  capGeo.scale(H.w * 0.399, H.h * 0.51, H.d * 0.438);
+  part('kenHair', capGeo, hair, head, { y: headCenter + 0.025, seg: 'head', flesh: false, ink: false });
+  const bandPoints = [];
+  for (let i = 0; i <= 40; i++) {
+    const a = i * Math.PI / 40;
+    bandPoints.push(new THREE.Vector3(Math.cos(a) * H.w * 0.397, headCenter + 0.08 + Math.sin(a) * H.h * 0.51, -0.035));
+  }
+  part('kenHeadband', new THREE.TubeGeometry(new THREE.CatmullRomCurve3(bandPoints), 48, 0.045, 10, false), headset, head, { seg: 'head', flesh: false, ink: false });
+  snout.visible = false;
   const CW = C.face.canvasW;
   const CH = Math.round((CW * C.face.h) / C.face.w);
   const faceCache = new Map();
@@ -1101,7 +1140,7 @@ export function createWumpus(options = {}) {
       const canvas = document.createElement('canvas');
       canvas.width = CW;
       canvas.height = CH;
-      drawFace(canvas.getContext('2d'), CW, CH, expr, blink);
+      drawKenFace(canvas.getContext('2d'), CW, CH, expr, blink);
       tex = new THREE.CanvasTexture(canvas);
       tex.colorSpace = THREE.SRGBColorSpace;
       tex.anisotropy = 8;
@@ -1159,6 +1198,20 @@ export function createWumpus(options = {}) {
     leaf.add(tipGroup);
     part('leafBlade', leafGeometry(L, C.colors.leafBase, C.colors.leafTip), base.leaf, tipGroup, { inkT: 0.009 });
   }
+
+  leaf.visible = false;
+  // Hoodie details attached to the torso, following its existing joint.
+  for (const x of [-0.072, 0.072]) {
+    const pts = [new THREE.Vector3(x, 0.29, 0.14), new THREE.Vector3(x, 0.20, 0.225), new THREE.Vector3(x, 0.10, 0.264)];
+    part('kenCord' + x, new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 16, 0.007, 8, false), cord, torso, { seg: 'torso', flesh: false, ink: false });
+  }
+  const pocket = new THREE.Shape();
+  pocket.moveTo(-0.15, -0.01); pocket.lineTo(-0.11, 0.075); pocket.lineTo(0.11, 0.075); pocket.lineTo(0.15, -0.01); pocket.quadraticCurveTo(0,-0.035,-0.15,-0.01);
+  const pocketGeo = new THREE.ShapeGeometry(pocket, 12);
+  const pp = pocketGeo.getAttribute('position');
+  for(let i=0;i<pp.count;i++) pp.setZ(i, 0.277 - pp.getX(i)**2 * 1.65);
+  pp.needsUpdate = true; pocketGeo.computeVertexNormals();
+  part('kenPocket', pocketGeo, toon(0xb94344, {side:THREE.DoubleSide}), torso, {seg:'torso', flesh:false, ink:false});
 
   // =============================================================================== anatomy
   const boneMats = [];
