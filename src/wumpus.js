@@ -77,7 +77,7 @@ export const WUMPUS = {
     curlR: 0.17, curl: 2.4, halfWidth: 0.07, twist: 1.3, thick: 0.012,
   },
   skull: { warmLo: 0.62, warmHi: 0.9 }, // warm-grey shadow tint range of the skull (lighting factor)
-  face: { canvasW: 1536, w: 1.28, h: 0.96 }, // head-front decal (head-space units) and canvas width in px
+  face: { canvasW: 1024, w: 0.74, h: 0.62 }, // head-front decal (head-space units) and canvas width in px
   // Thumbs-up gag: the arm mesh stretches and the fist grows (poses set the amounts).
   creases: { xs: [0.25, -0.15, -0.55], arc: 1.0, tube: 0.0042 },
 };
@@ -180,23 +180,109 @@ function leafGeometry(o, colBase, colTip) {
 // ---------------------------------------------------------------------------------------------
 // Face decal: drawn on a canvas in head-space units (x right, y up, origin at the head center).
 // ---------------------------------------------------------------------------------------------
-function drawKenFace(ctx, CW, CH, expr, blink) {
+// Ken's expression atlas: expressions are rendered onto the curved face, not a floating plane.
+const KEN_EXPRESSIONS = Object.freeze({
+  neutral: { eye: .044, brow: .135, tilt: 0, mouth: 'neutral', pupil: .029 },
+  teary:   { eye: .062, brow: .155, tilt: .047, mouth: 'worried', pupil: .038, tears: true },
+  happy:   { eye: .029, brow: .142, tilt: 0, mouth: 'smile', pupil: .030, happy: true },
+  hurt:    { eye: .020, brow: .115, tilt: -.045, mouth: 'grimace', pupil: .024, squint: true },
+  dizzy:   { eye: .055, brow: .130, tilt: .018, mouth: 'dizzy', pupil: .026, spiral: true },
+  shock:   { eye: .087, brow: .215, tilt: .008, mouth: 'gasp', pupil: .024 },
+  dead:    { eye: .045, brow: .110, tilt: 0, mouth: 'flat', pupil: .030, closed: true },
+});
+function drawKenFace(ctx, CW, CH, expr, blink = 0) {
+  const e = KEN_EXPRESSIONS[expr] || KEN_EXPRESSIONS.neutral;
   const k = CW / WUMPUS.face.w;
-  const X = x => CW/2+x*k, Y = y => CH/2-y*k;
+  const X = x => CW / 2 + x*k;
+  const Y = y => CH / 2 - y*k;
   ctx.clearRect(0,0,CW,CH);
-  ctx.lineCap='round'; ctx.lineJoin='round';
-  const oval=(x,y,rx,ry,c)=>{ctx.beginPath();ctx.ellipse(X(x),Y(y),rx*k,ry*k,0,0,Math.PI*2);ctx.fillStyle=c;ctx.fill();};
-  const curve=(a,b,c,w,color)=>{ctx.beginPath();ctx.moveTo(X(a[0]),Y(a[1]));ctx.quadraticCurveTo(X(b[0]),Y(b[1]),X(c[0]),Y(c[1]));ctx.lineWidth=w*k;ctx.strokeStyle=color;ctx.stroke();};
-  for(const sign of [-1,1]){
-    const x=sign*0.19;
-    curve([x-0.085,0.125],[x,0.19],[x+0.085,0.125],0.027,'#29201d');
-    if(blink){curve([x-0.065,0.055],[x,0.015],[x+0.065,0.055],0.015,'#38241d');}
-    else {oval(x,0.055,0.072,0.046,'#fff7ec');oval(x+0.008,0.055,0.034,0.037,'#33261f');oval(x+0.016,0.068,0.009,0.009,'#ffffff');}
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  const ink = '#33231e';
+  const oval = (x,y,rx,ry,c) => {
+    ctx.beginPath(); ctx.ellipse(X(x),Y(y),rx*k,Math.max(.001,ry)*k,0,0,Math.PI*2);
+    ctx.fillStyle=c; ctx.fill();
+  };
+  const path = (points,width,color) => {
+    ctx.beginPath();ctx.moveTo(X(points[0][0]),Y(points[0][1]));
+    for(const [x,y] of points.slice(1))ctx.lineTo(X(x),Y(y));
+    ctx.lineWidth=width*k;ctx.strokeStyle=color;ctx.stroke();
+  };
+  const curve = (a,b,c,width,color=ink) => {
+    ctx.beginPath();ctx.moveTo(X(a[0]),Y(a[1]));
+    ctx.quadraticCurveTo(X(b[0]),Y(b[1]),X(c[0]),Y(c[1]));
+    ctx.lineWidth=width*k;ctx.strokeStyle=color;ctx.stroke();
+  };
+  const shape = (a,top,b,bottom,color) => {
+    ctx.beginPath();ctx.moveTo(X(a[0]),Y(a[1]));
+    ctx.quadraticCurveTo(X(top[0]),Y(top[1]),X(b[0]),Y(b[1]));
+    ctx.quadraticCurveTo(X(bottom[0]),Y(bottom[1]),X(a[0]),Y(a[1]));
+    ctx.fillStyle=color;ctx.fill();ctx.lineWidth=.009*k;ctx.strokeStyle=ink;ctx.stroke();
+  };
+  const blinkAmount=Math.max(0,Math.min(1,Number(blink)||0));
+  for (const sign of [-1,1]) {
+    const x=sign*.174, y=.057;
+    // Brows have individual outer/inner corners so expressions remain legible at a distance.
+    const inner=[x-sign*.079,e.brow+e.tilt];
+    const outer=[x+sign*.080,e.brow-e.tilt];
+    curve(inner,[x,e.brow+.025],outer,.023,ink);
+    const open=e.eye*(1-blinkAmount);
+    if(e.closed){
+      path([[x-.044,y+.028],[x+.044,y-.028]],.016,ink);
+      path([[x-.044,y-.028],[x+.044,y+.028]],.016,ink);
+    }else if(open<.010 || e.squint || e.happy){
+      const arc=e.happy?.039:e.squint?-.016:-.008;
+      curve([x-.071,y],[x,y+arc],[x+.071,y],.015,ink);
+      if(e.squint)curve([x-.050,y-.019],[x,y-.025],[x+.050,y-.019],.006,'#754a37');
+    }else{
+      oval(x,y,.083,open+.008,ink);
+      oval(x,y,.075,open,'#fff5e9');
+      if(e.spiral){
+        const spiral=[];
+        for(let i=0;i<42;i++){
+          const t=i/41, angle=t*Math.PI*4.4;
+          spiral.push([x+Math.cos(angle)*.048*t,y+Math.sin(angle)*open*.8*t]);
+        }
+        path(spiral,.011,ink);
+      }else{
+        const py=Math.min(open*.83,e.pupil*1.12);
+        const px=x+(expr==='shock'?0:.007);
+        oval(px,y-.002,e.pupil,py,'#674334');
+        oval(px,y-.002,e.pupil*.64,py*.78,'#211b19');
+        oval(px-.009,y+py*.38,.009,Math.min(.009,py*.30),'#fffdf7');
+      }
+    }
+    if(e.tears && blinkAmount<.6){
+      curve([x-.051,y-open-.015],[x,y-open-.031],[x+.046,y-open-.015],.013,'#c7e9f2');
+      oval(x+sign*.058,y-.105,.013,.028,'#a6d9eb');
+      oval(x+sign*.054,y-.093,.005,.009,'#ecfbff');
+    }
   }
-  curve([0.018,0.038],[-0.012,-0.035],[-0.043,-0.093],0.014,'#70452e');
-  curve([-0.043,-0.093],[0,-0.105],[0.043,-0.096],0.014,'#70452e');
-  const worried=/sad|scared|cry|pain|teary/i.test(expr);
-  curve([-0.13,-0.20],[0,worried?-0.14:-0.25],[0.13,-0.20],0.018,'#603a2a');
+  // Compact nose with a warm contour; no animal muzzle.
+  curve([.015,.026],[-.003,-.036],[-.034,-.078],.011,'#70442e');
+  curve([-.034,-.078],[0,-.091],[.036,-.077],.011,'#70442e');
+  const mouthY=-.167;
+  switch(e.mouth){
+    case 'smile':
+      shape([-.126,mouthY+.025],[0,mouthY-.035],[.126,mouthY+.025],[0,mouthY-.13],ink);
+      curve([-.09,mouthY+.002],[0,mouthY-.03],[.09,mouthY+.002],.022,'#fff2e5');
+      break;
+    case 'worried':
+      curve([-.102,mouthY-.022],[0,mouthY+.056],[.102,mouthY-.022],.019,ink);
+      break;
+    case 'grimace':
+      shape([-.126,mouthY],[0,mouthY+.035],[.126,mouthY],[0,mouthY-.054],'#fff4e8');
+      curve([-.12,mouthY],[0,mouthY-.009],[.12,mouthY],.007,'#6c4838');
+      break;
+    case 'gasp':
+      oval(0,mouthY,.066,.081,ink);oval(0,mouthY-.037,.038,.019,'#b86b67');break;
+    case 'dizzy':
+      path([[-.10,mouthY],[ -.052,mouthY+.023],[0,mouthY-.018],[.05,mouthY+.018],[.10,mouthY]],.015,ink);break;
+    case 'flat':
+      path([[-.082,mouthY],[.082,mouthY]],.014,ink);break;
+    default:
+      curve([-.092,mouthY],[0,mouthY-.029],[.092,mouthY],.015,ink);
+  }
 }
 
 function drawFace(ctx, CW, CH, expr, blink) {
@@ -416,7 +502,7 @@ function drawFace(ctx, CW, CH, expr, blink) {
 }
 
 // Expressions whose eyes can blink.
-const BLINKABLE = new Set(['neutral', 'teary']);
+const BLINKABLE = new Set(['neutral', 'teary', 'happy', 'dizzy', 'shock']);
 
 // ---------------------------------------------------------------------------------------------
 // Poses. Rotations are [x, y, z] Euler (XYZ) in radians. Left-side data is mirrored to the right
@@ -1134,7 +1220,7 @@ export function createWumpus(options = {}) {
   const CH = Math.round((CW * C.face.h) / C.face.w);
   const faceCache = new Map();
   const faceTexture = (expr, blink) => {
-    const key = expr + (blink ? ':blink' : '');
+    const key = expr + ':' + blink;
     let tex = faceCache.get(key);
     if (!tex) {
       const canvas = document.createElement('canvas');
@@ -1164,13 +1250,16 @@ export function createWumpus(options = {}) {
   {
     const fg = new THREE.PlaneGeometry(C.face.w, C.face.h, 64, 48);
     const p = fg.getAttribute('position');
-    let last = H.d / 2;
     for (let i = 0; i < p.count; i++) {
-      const hit = headFront(p.getX(i), p.getY(i));
-      if (hit) last = hit.z;
-      p.setZ(i, last + 0.004);
+      const x = p.getX(i), y = p.getY(i);
+      const rx = H.w * 0.39 * (1 - H.taper * y / H.h);
+      const ry = H.h * 0.5, rz = H.d * 0.43;
+      const z = rz * Math.sqrt(Math.max(0, 1 - (x/rx)**2 - (y/ry)**2));
+      p.setZ(i, z + 0.012);
     }
     p.needsUpdate = true;
+    fg.computeVertexNormals();
+    fg.computeBoundingSphere();
     const faceMesh = new THREE.Mesh(fg, faceMat);
     faceMesh.name = 'face';
     faceMesh.position.set(0, headCenter, 0);
@@ -2209,8 +2298,11 @@ export function createWumpus(options = {}) {
   }
 
   function applyExpressionTexture() {
-    const blink = state.blinkLeft > 0 && BLINKABLE.has(state.expression);
-    faceMat.map = faceTexture(state.expression, blink);
+    const phase = BLINKABLE.has(state.expression) && state.blinkLeft > 0
+      ? Math.sin(Math.PI * (1 - state.blinkLeft / 0.18)) : 0;
+    const blink = Math.round(Math.max(0, phase) * 4) / 4;
+    const next = faceTexture(state.expression, blink);
+    if (faceMat.map !== next) faceMat.map = next;
   }
 
   function setExpression(name) {
@@ -2317,6 +2409,7 @@ export function createWumpus(options = {}) {
     if (state.life) {
       if (state.blinkLeft > 0) {
         state.blinkLeft -= dt;
+        applyExpressionTexture();
         if (state.blinkLeft <= 0) {
           state.blinkLeft = 0;
           applyExpressionTexture();
@@ -2326,7 +2419,7 @@ export function createWumpus(options = {}) {
         if (state.blinkTimer <= 0) {
           state.blinkTimer = 2.2 + Math.random() * 3.2;
           if (BLINKABLE.has(state.expression)) {
-            state.blinkLeft = 0.12;
+            state.blinkLeft = 0.18;
             applyExpressionTexture();
           }
         }
