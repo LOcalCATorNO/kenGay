@@ -120,16 +120,40 @@ export function createRagdoll({ THREE, RAPIER, physics, scene, room, wumpus, eve
     return c;
   }
 
-  // head
+  // Ken: collision geometry is derived from the actual rendered head, not the old mascot.
   bodyFor('head');
-  addCollider('head', RAPIER.ColliderDesc.roundCuboid(0.54, 0.37, 0.4, 0.14), localIn('head', joints.head, 0, 0.51, 0), { mass: MASS.head, restitution: 0.3, part: 'head' });
-  for (const S of ['L', 'R']) {
-    const pivot = wumpus.parts['ear' + S]?.parent;
-    if (pivot) {
-      addCollider('head', RAPIER.ColliderDesc.roundCuboid(0.09, 0.27, 0.24, 0.05), localIn('head', pivot, 0, 0, 0), { mass: 0.03, part: 'ear' + S });
-    }
+  const headMesh = wumpus.parts.head;
+  const headVertices = headMesh.geometry.getAttribute('position');
+  const hullPoints = [];
+  for (let i = 0; i < headVertices.count; i++) {
+    // Every other vertex is enough for the convex head while keeping build cost low.
+    if (i % 2 !== 0) continue;
+    hullPoints.push(headVertices.getX(i), headVertices.getY(i), headVertices.getZ(i));
   }
-  addCollider('head', RAPIER.ColliderDesc.ball(0.17), localIn('head', joints.leaf, 0.06, 0.15, 0), { part: 'leaf', sensor: true });
+  const headCollider = RAPIER.ColliderDesc.convexHull(new Float32Array(hullPoints))
+    || RAPIER.ColliderDesc.ball(0.47);
+  addCollider('head', headCollider,
+    localIn('head', headMesh, 0, 0, 0),
+    { mass: MASS.head, restitution: 0.3, part: 'head' });
+  for (const S of ['L', 'R']) {
+    const cup = wumpus.parts['ear' + S];
+    if (!cup) continue;
+    // RoundedBox dimensions: .20 x .39 x .30, with a radius of .085.
+    // Rapier's roundCuboid takes the half-size of the inner box, excluding its rounding.
+    cup.geometry.computeBoundingBox();
+    const size = cup.geometry.boundingBox.getSize(new V3());
+    const r = Math.min(0.085, size.x / 2 - 0.002, size.y / 2 - 0.002, size.z / 2 - 0.002);
+    const desc = RAPIER.ColliderDesc.roundCuboid(
+      Math.max(0.002, size.x / 2 - r),
+      Math.max(0.002, size.y / 2 - r),
+      Math.max(0.002, size.z / 2 - r),
+      r);
+    const center = cup.geometry.boundingBox.getCenter(new V3());
+    // Use the pivot instead of the mirrored mesh so the quaternion stays a proper rotation.
+    addCollider('head', desc, localIn('head', cup.parent, center.x, center.y, center.z),
+      { mass: 0.03, part: 'ear' + S });
+  }
+  // The old leaf is invisible on Ken: do not create an invisible collider for it.
 
   bodyFor('torso');
   addCollider('torso', RAPIER.ColliderDesc.capsule(0.03, 0.27), localIn('torso', joints.torso, 0, 0.09, 0), { mass: MASS.torso, part: 'torso' });
@@ -668,16 +692,10 @@ export function createRagdoll({ THREE, RAPIER, physics, scene, room, wumpus, eve
           L.x += L.vx * step;
           leafJoint.rotation.set(leafBase.x + L.x, leafBase.y, leafBase.z + L.z);
         }
-        for (const [S, e] of Object.entries(earPivots)) {
-          const sx = S === 'L' ? 1 : -1;
-          // ears swing outward when the head rotates or accelerates sideways
-          const tz = clampA(-a.x * 0.03 * sx * 0 + a.y * 0.012 * sx + wl.z * 0.03 * sx, 0.6);
-          const tx = clampA(a.z * 0.02 - a.y * 0.004, 0.5);
-          e.vz += (e.k * (tz - e.z) - 6 * e.vz) * step;
-          e.z += e.vz * step;
-          e.vx += (e.k * (tx - e.x) - 6 * e.vx) * step;
-          e.x += e.vx * step;
-          e.piv.quaternion.copy(e.base).multiply(new Q().setFromEuler(new THREE.Euler(e.x * 0.6, 0, e.z * 0.6)));
+        // Headphones are rigid accessories. Their visuals must stay aligned to their colliders.
+        for (const e of Object.values(earPivots)) {
+          e.x = e.z = e.vx = e.vz = 0;
+          e.piv.quaternion.copy(e.base);
         }
       }
       for (const s of SEGMENTS) {
